@@ -1,0 +1,12 @@
+# github-actions-deploy-aur copies the package directory with rsync
+# --filter=':- .gitignore', and rsync does not understand gitignore's
+# "!" negation, so every pattern here is a plain exclude that must NOT match
+# PKGBUILD, .gitignore, or jjui-bin.install (the install file is
+# version-independent and must stay in the AUR repo). The excludes name the
+# downloaded artifacts explicitly rather than using a "jjui*" glob, which
+# would also swallow jjui-bin.install.
+/src/
+/pkg/
+jjui-bin-x86_64-*
+jjui-bin-aarch64-*
+LICENSE-*

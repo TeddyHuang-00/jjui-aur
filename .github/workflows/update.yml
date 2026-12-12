@@ -1,0 +1,67 @@
+# Keeps jjui-bin on the AUR in step with the latest GitHub release of
+# idursun/jjui. Once a day, or by hand:
+#   gh workflow run update.yml                  # check for a new release
+#   gh workflow run update.yml -f force=true    # republish the template (pkgrel+1)
+name: Update AUR package
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even if upstream is unchanged (bumps pkgrel)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-aur
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: jjui-bin
+    runs-on: ubuntu-latest
+    env:
+      AUR_KEY: ${{ secrets.AUR_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render jjui-bin
+        id: render
+        env:
+          FORCE: ${{ inputs.force || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/render.sh out/jjui-bin
+      - name: Show the PKGBUILD
+        if: steps.render.outputs.changed == 'true'
+        run: cat out/jjui-bin/PKGBUILD
+      - name: Check for the AUR key
+        if: steps.render.outputs.changed == 'true'
+        run: |
+          if [ -z "$AUR_KEY" ]; then
+            echo "::error::No AUR_PRIVATE_KEY secret; cannot publish to the AUR."
+            exit 1
+          fi
+      - name: Publish to the AUR
+        if: steps.render.outputs.changed == 'true'
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: jjui-bin
+          asset_dir: out/jjui-bin
+          commit_username: TeddyHuang-00
+          commit_email: TeddyHuang-00@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_PRIVATE_KEY }}
+          commit_message: Update to ${{ steps.render.outputs.version }}
+          ssh_keyscan_types: ed25519
+          test: true
+      - name: Summary
+        if: always()
+        run: |
+          if [ "${{ steps.render.outputs.changed }}" = true ]; then
+            echo "jjui-bin: published ${{ steps.render.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "jjui-bin: up to date" >> "$GITHUB_STEP_SUMMARY"
+          fi
